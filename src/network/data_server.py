@@ -77,7 +77,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { background: #0a0a0f; color: #e0e0e0; font-family: 'Courier New', monospace; padding: 20px; }
   h1 { color: #00e5bf; font-size: 18px; margin-bottom: 15px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
   .card { background: #14141e; border: 1px solid #2a2a3a; border-radius: 8px; padding: 15px; }
   .card h2 { color: #888; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
   .metric { margin-bottom: 8px; }
@@ -93,21 +93,21 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   .dim { color: #555; }
   .person-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #1a1a2a; }
   .person-id { font-weight: bold; width: 40px; }
-  .primary-badge { background: #00e5bf22; color: #00e5bf; padding: 2px 6px; border-radius: 3px; font-size: 10px; }
+  .stillness-badge { background: #00e5bf22; color: #00e5bf; padding: 2px 6px; border-radius: 3px; font-size: 10px; }
   .status { position: fixed; top: 10px; right: 20px; font-size: 11px; }
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
   .dot.live { background: #00ff88; animation: pulse 1s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
   #raw { background: #0d0d14; border: 1px solid #1a1a2a; border-radius: 6px; padding: 12px;
-         font-size: 11px; color: #668; max-height: 300px; overflow-y: auto; white-space: pre; }
+         font-size: 11px; color: #f0f0f0; max-height: 300px; overflow-y: auto; white-space: pre; }
 </style>
 </head><body>
 <h1>LIQUID STILLNESS - LIVE DATA</h1>
-<div class="status"><span class="dot live"></span><span id="fps">--</span> FPS | <span id="rate">--</span> updates/s</div>
+<div class="status"><span class="dot live"></span><span id="rate">--</span> updates/s</div>
 
 <div class="grid">
   <div class="card">
-    <h2>Group</h2>
+    <h2>Tracking</h2>
     <div class="metric"><div class="label">People</div><div class="value cyan" id="people">--</div></div>
     <div class="metric">
       <div class="label">Group Jitter</div>
@@ -118,20 +118,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </div>
 
   <div class="card">
-    <h2>Primary Person</h2>
-    <div class="metric"><div class="label">ID</div><div class="value cyan" id="pid">--</div></div>
-    <div class="metric"><div class="label">Breathing</div><div class="value" id="phase">--</div></div>
-    <div class="metric">
-      <div class="label">Signal</div>
-      <div class="value cyan" id="signal">--</div>
-      <div class="bar-bg"><div class="bar-fill" id="signal-bar" style="width:50%;background:#00e5bf;"></div></div>
-    </div>
-    <div class="metric"><div class="label">BPM</div><div class="value yellow" id="bpm">--</div></div>
-    <div class="metric"><div class="label">Chest Depth</div><div class="value dim" id="depth">--</div></div>
-  </div>
-
-  <div class="card">
-    <h2>All Persons</h2>
+    <h2>Persons</h2>
     <div id="persons">
       <div class="dim" style="font-size:12px;">Waiting for data...</div>
     </div>
@@ -152,10 +139,12 @@ function jitterColor(v) {
   return '#ff4444';
 }
 
-function phaseColor(p) {
-  if (p === 'inhale') return '#c8ff64';
-  if (p === 'exhale') return '#b48cff';
-  return '#c8c8b4';
+function stillnessLabel(s) {
+  if (s >= 30) return 'TRANSCENDENT';
+  if (s >= 15) return 'DEEP FOCUS';
+  if (s >= 5) return 'FOCUSED';
+  if (s > 0) return 'SETTLING';
+  return '';
 }
 
 async function poll() {
@@ -163,9 +152,6 @@ async function poll() {
     const res = await fetch('/data');
     const d = await res.json();
     updateCount++;
-
-    // FPS
-    document.getElementById('fps').textContent = (d.fps || 0).toFixed(0);
 
     // Update rate
     const now = Date.now();
@@ -175,41 +161,30 @@ async function poll() {
       lastCountReset = now;
     }
 
-    // Group
-    const g = d.group || {};
-    document.getElementById('people').textContent = g.person_count ?? '--';
-    const j = g.jitter ?? 0;
+    // Group metrics (flat payload)
+    document.getElementById('people').textContent = d.person_count ?? '--';
+    const j = d.group_jitter ?? 0;
     const jEl = document.getElementById('jitter');
     jEl.textContent = j.toFixed(3);
     jEl.style.color = jitterColor(j);
     const jBar = document.getElementById('jitter-bar');
     jBar.style.width = (j * 100) + '%';
     jBar.style.background = jitterColor(j);
-    document.getElementById('layers').textContent = g.audio_layers ?? '--';
-
-    // Primary
-    const p = d.primary || {};
-    document.getElementById('pid').textContent = p.id != null ? 'P' + p.id : '--';
-    const phEl = document.getElementById('phase');
-    phEl.textContent = (p.breathing_phase || '--').toUpperCase();
-    phEl.style.color = phaseColor(p.breathing_phase);
-    const sig = p.breathing_signal ?? 0;
-    document.getElementById('signal').textContent = sig.toFixed(3);
-    document.getElementById('signal-bar').style.width = ((sig + 1) / 2 * 100) + '%';
-    document.getElementById('bpm').textContent = p.bpm ? p.bpm.toFixed(1) : '--';
-    document.getElementById('depth').textContent = p.chest_depth_mm ? p.chest_depth_mm.toFixed(0) + 'mm' : '--';
+    document.getElementById('layers').textContent = d.active_layers ?? '--';
 
     // Persons
     const persons = d.persons || [];
     let html = '';
     for (const pr of persons) {
       const c = jitterColor(pr.jitter || 0);
+      const still = pr.stillness || 0;
+      const sLabel = stillnessLabel(still);
       html += '<div class="person-row">';
       html += '<span class="person-id" style="color:' + c + '">P' + pr.id + '</span>';
       html += '<span style="flex:1"><div class="bar-bg"><div class="bar-fill" style="width:' + ((pr.jitter||0)*100) + '%;background:' + c + ';"></div></div></span>';
       html += '<span style="width:40px;font-size:12px;color:' + c + '">' + (pr.jitter||0).toFixed(2) + '</span>';
-      html += '<span style="width:55px;font-size:11px;color:#555">' + (pr.depth_mm||0).toFixed(0) + 'mm</span>';
-      if (pr.is_primary) html += '<span class="primary-badge">PRIMARY</span>';
+      html += '<span style="width:40px;font-size:11px;color:#555">' + still.toFixed(0) + 's</span>';
+      if (sLabel) html += '<span class="stillness-badge">' + sLabel + '</span>';
       html += '</div>';
     }
     document.getElementById('persons').innerHTML = html || '<div class="dim" style="font-size:12px;">No people detected</div>';
